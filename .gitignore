@@ -1,0 +1,8 @@
+.DS_Store
+Thumbs.db
+*.bak
+node_modules/
+.env
+.env.*
+# 백업 파일(개인 농장 자료)은 저장소에 올리지 않습니다
+*_백업_*.json
