@@ -224,6 +224,25 @@ svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke
 .rpt .pls td{background:#FBEFE9}
 .rpt-sign{display:flex;justify-content:flex-end;gap:30px;padding-top:24px;font-size:13px;color:#1A1A1A}
 .rpt-empty{padding:30px;text-align:center;color:#666}
+.sum-big{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.sum-big div{background:var(--plum-soft);border-radius:12px;padding:8px 10px}
+.sum-big b{display:block;font-family:var(--f-display);font-weight:400;font-size:1.45rem;color:var(--plum);font-variant-numeric:tabular-nums;line-height:1.1}
+.sum-big span{font-size:.75rem;color:var(--muted)}
+.sum-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sum-sec{display:flex;flex-direction:column;gap:6px;min-width:0}
+.sum-h{font-weight:700;font-size:.95rem}
+.sum-h.warn{color:var(--warn)} .sum-h.sky{color:var(--sky)}
+.barrow{display:grid;grid-template-columns:4.5em 1fr auto;gap:8px;align-items:center;font-size:.88rem}
+.barrow .bt{height:10px;border-radius:999px;background:var(--sunk);overflow:hidden}
+.barrow .bt i{display:block;height:100%;border-radius:999px;background:var(--plum)}
+.barrow .bt.h i{background:var(--harvest)}
+.barrow em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--muted);font-size:.82rem}
+.slist{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:3px;font-size:.92rem}
+.ai-sum{border:1.5px solid var(--plum);background:var(--plum-soft);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.ai-sum .ov{font-weight:600;line-height:1.6}
+.ai-sum .k{font-weight:700;font-size:.9rem;color:var(--plum)}
+@media (max-width:420px){.sum-grid{grid-template-columns:1fr}.sum-big{grid-template-columns:repeat(2,1fr)}}
+.rpt .sum-p{margin:4px 0;font-size:12.5px;color:#1A1A1A}
 .usebar{height:10px;border-radius:999px;background:var(--sunk);overflow:hidden}
 .usebar div{height:100%;background:var(--soil);width:0}
 .plot{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
@@ -663,6 +682,26 @@ nav.tabbar{box-shadow:0 -4px 18px rgba(30,42,31,.08);border-top:0}
       <div class="hint">기록이 있는 날을 누르면 그날 기록만 봅니다. 한 번 더 누르면 그 달 전체로 돌아갑니다.</div>
     </div>
     <div class="stats" id="stats"></div>
+    <div class="card ac-plum" id="sumCard">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap">
+        <div><div class="label">영농 결산</div><h2 class="h" id="sumTitle">이달 결산</h2></div>
+        <div class="chips" id="sumMode"></div>
+      </div>
+      <div class="hint" id="sumScopeNote"></div>
+      <div class="sum-big" id="sumBig"></div>
+      <div class="sum-grid">
+        <div class="sum-sec"><div class="sum-h">작업 횟수</div><div id="sumWorks"></div></div>
+        <div class="sum-sec"><div class="sum-h">수확량</div><div id="sumHarvest"></div></div>
+      </div>
+      <div class="sum-sec"><div class="sum-h">투입 자재</div><div id="sumMats"></div></div>
+      <div class="sum-sec"><div class="sum-h warn">놓친 작업</div><div id="sumMiss"></div></div>
+      <div class="sum-sec"><div class="sum-h sky" id="sumNextH">다음 달 준비 사항</div><div id="sumNext"></div></div>
+      <div class="ai-sum" id="sumAi" hidden></div>
+      <div class="refine-row">
+        <button class="btn primary" type="button" id="sumMake">AI로 결산 정리</button>
+        <span class="ai-status" id="sumStatus" aria-live="polite"></span>
+      </div>
+    </div>
     <div class="chips" id="filterChips"></div>
     <div class="label" id="listTitle"></div>
     <div id="list" style="display:flex;flex-direction:column;gap:10px"></div>
@@ -1165,6 +1204,7 @@ async function initStore(){
         customCrops = all.filter(x=>x.kind==="crop").map(normCrop).sort((a,b)=>a.k.localeCompare(b.k,"ko"));
         plots = all.filter(x=>x.kind==="plot");
         farms = all.filter(x=>x.kind==="farm"); pickCurFarm();
+        summaries = all.filter(x=>x.kind==="summary");
         sortEntries(); if(!snap.metadata.fromCache){ clearTimeout(timer); }
         store.mode="db"; setNote(); refreshAll();
       }, err=>{ clearTimeout(timer); store.mode="local"; store.col=null; loadLocal(); setNote(); refreshAll(); });
@@ -1176,7 +1216,7 @@ async function initStore(){
 const LS_CROPS = "naeil-nongbu-crops-v1";
 const LS_PLOTS = "naeil-nongbu-plots-v1";
 let plots = [];
-function loadLocal(){ entries=lsLoad(); sortEntries(); try{ customCrops=JSON.parse(localStorage.getItem(LS_CROPS)||"[]").map(normCrop); }catch(e){ customCrops=[]; } try{ plots=JSON.parse(localStorage.getItem(LS_PLOTS)||"[]"); }catch(e){ plots=[]; } try{ farms=JSON.parse(localStorage.getItem(LS_FARMS)||"[]"); if(!farms.length){ const old=JSON.parse(localStorage.getItem(LS_FARM)||"null"); if(old) farms=[{...old,id:"farm"}]; } }catch(e){ farms=[]; } pickCurFarm(); }
+function loadLocal(){ try{ summaries=JSON.parse(localStorage.getItem("naeil-nongbu-summaries-v1")||"[]"); }catch(e){ summaries=[]; } entries=lsLoad(); sortEntries(); try{ customCrops=JSON.parse(localStorage.getItem(LS_CROPS)||"[]").map(normCrop); }catch(e){ customCrops=[]; } try{ plots=JSON.parse(localStorage.getItem(LS_PLOTS)||"[]"); }catch(e){ plots=[]; } try{ farms=JSON.parse(localStorage.getItem(LS_FARMS)||"[]"); if(!farms.length){ const old=JSON.parse(localStorage.getItem(LS_FARM)||"null"); if(old) farms=[{...old,id:"farm"}]; } }catch(e){ farms=[]; } pickCurFarm(); }
 const LS_FARM = "naeil-nongbu-farm-v1", LS_FARMS = "naeil-nongbu-farms-v2";
 function lsSaveFarms(){ try{ localStorage.setItem(LS_FARMS, JSON.stringify(farms)); }catch(e){} }
 async function saveFarm(f){
@@ -1198,6 +1238,11 @@ async function removePlot(id){
 function lsSaveCrops(){ try{ localStorage.setItem(LS_CROPS, JSON.stringify(customCrops)); }catch(e){} }
 function refreshAll(){ pickCurFarm(); applyFarm(); renderWeek(); if(!$("#v-farms").hidden) renderFarmList(); renderJournal(); renderRecent(); renderPhi(); renderPlots(); renderToday(); renderCalendar(); renderCrops(); rebuildCropChips(); renderHero(); }
 const useDb = () => store.col && store.mode!=="local";
+let summaries = [];
+async function saveSummary(sm){
+  if(useDb()){ const {id,...body}=sm; await store.col.doc(id).set(body); }
+  else { const i=summaries.findIndex(x=>x.id===sm.id); if(i>=0) summaries[i]=sm; else summaries.push(sm); try{ localStorage.setItem("naeil-nongbu-summaries-v1", JSON.stringify(summaries)); }catch(e){} renderSummary(); }
+}
 async function saveEntry(obj){
   if(useDb()){ const {id,...body}=obj; await store.col.doc(id).set(body); }
   else {
@@ -1318,7 +1363,7 @@ function renderJournal(){
         return el("tr",{}, el("td",{text:f.name||"농장"}), el("td",{class:"n",text:`${es.length}건`}), el("td",{class:"n",text:`${k.toFixed(1)}kg`})); }))));
     st.append(el("div",{style:"grid-column:1/-1"}, per));
   }
-  renderJCal(src);
+  renderJCal(src); renderSummary();
   const q=jQuery.trim();
   $("#jSearchClear").hidden=!q;
   let base, title;
@@ -1652,6 +1697,26 @@ function buildReportBlocks(){
     el("div",{class:"rpt-period",text: (all?"전체 농장 · ":"") + (a===b ? fmtLong(a) : `${fmtLong(a)} ~ ${fmtLong(b)}`) + ` · ${list.length}건`}),
     infoTable);
   blocks.push(head);
+  { // 한 달 또는 한 해 전체를 출력하면 결산 요약을 넣는다
+    const ym=a.slice(0,7), y=a.slice(0,4);
+    const lastD=`${ym}-${pad(new Date(Number(y),Number(a.slice(5,7)),0).getDate())}`;
+    const isMonth = a.endsWith("-01") && b===lastD;
+    const isYear = a===`${y}-01-01` && b===`${y}-12-31`;
+    if(isMonth||isYear){
+      const st=periodStats(a,b,all);
+      const sv=summaries.find(x=>x.id===`sum_${all?"all":(farms.length<2?"all":(farm?.id||"all"))}_${isYear?y:ym}`);
+      const fmtObj=(o,u)=>Object.entries(o).sort((p,q)=>q[1]-p[1]).map(([k,v])=>`${k} ${u==="kg"?Math.round(v*10)/10+"kg":v+"회"}`).join(", ")||"-";
+      const rows=[["작업한 날·일지",`${st.days}일 · ${st.logs.length}건`],["작업 횟수",fmtObj(st.works)],["수확량",`${Math.round(st.kg*10)/10}kg (${fmtObj(st.harvest,"kg")})`],["투입 자재",Object.entries(st.mats).map(([k,v])=>`${k} ${v.length}회`).join(", ")||"-"],["놓친 작업",st.miss.length?st.miss.map(x=>`${x.date.slice(5)} ${x.crop} ${x.t}`).join(" / "):"없음"]];
+      const blk=el("div",{class:"rpt-blk rpt-day"}, el("div",{class:"rpt-dh"}, `${isYear?y+"년":Number(ym.slice(5))+"월"} 영농 결산`, el("span",{text:sv?"AI 정리 포함":""})),
+        el("table",{}, el("tbody",{}, rows.map(([k,v])=>el("tr",{}, el("th",{style:"width:18%",text:k}), el("td",{text:v}))))));
+      if(sv && sv.ai){ const A=sv.ai;
+        if(A.overview) blk.append(el("p",{class:"sum-p",text:"총평: "+A.overview}));
+        [["잘한 점",A.good],["아쉬운 점",A.improve],["다음 준비",A.next]].forEach(([k,arr])=>{ if(arr&&arr.length) blk.append(el("p",{class:"sum-p",text:`${k}: ${arr.join(" / ")}`})); });
+        if(A.eco) blk.append(el("p",{class:"sum-p",text:"안전·인증 점검: "+A.eco}));
+      }
+      blocks.push(blk);
+    }
+  }
   if(!list.length){ blocks.push(el("div",{class:"rpt-blk"}, el("div",{class:"rpt-empty",text:"이 기간에 기록된 영농일지가 없습니다."}))); }
   const byDay={}; list.forEach(e=>{ (byDay[e.date]=byDay[e.date]||[]).push(e); });
   Object.keys(byDay).sort().forEach(day=>{
@@ -1705,7 +1770,9 @@ function openPdf(){
   const pr=$("#pdfPresets"); pr.innerHTML="";
   const mon=d=>{ const x=new Date(d+"T00:00:00"); const k=(x.getDay()+6)%7; x.setDate(x.getDate()-k); return isoDate(x); };
   const first=entries.length? entries.map(e=>e.date).sort()[0] : TODAY;
-  [["오늘",TODAY,TODAY],["이번 주",mon(TODAY),TODAY],["이번 달",ym+"-01",TODAY],["올해",TODAY.slice(0,4)+"-01-01",TODAY],["전체",first,TODAY]].forEach(([l,a,b])=>
+  const mEnd=x=>{ const [yy,mm]=x.split("-").map(Number); return `${x}-${pad(new Date(yy,mm,0).getDate())}`; };
+  const pym=jYmAdd(ym,-1);
+  [["오늘",TODAY,TODAY],["이번 주",mon(TODAY),TODAY],["이번 달",ym+"-01",mEnd(ym)],["지난 달",pym+"-01",mEnd(pym)],["올해",TODAY.slice(0,4)+"-01-01",TODAY.slice(0,4)+"-12-31"],["전체",first,TODAY]].forEach(([l,a,b])=>
     pr.append(el("button",{class:"chip",type:"button","aria-pressed":"false",text:l,onclick:ev=>{ $("#pdf-from").value=a; $("#pdf-to").value=b; renderPdfPreview(); ev.currentTarget.setAttribute("aria-pressed","true"); }})));
   $("#pdfStatus").textContent = downloads ? "" : "이 화면에서는 파일 저장이 지원되지 않을 수 있습니다. PC 크롬에서 열어 주세요.";
   show("pdf"); renderPdfPreview(); pr.firstChild.setAttribute("aria-pressed","true");
@@ -2430,6 +2497,125 @@ saveEntry=async function(obj){
   const res=await _saveEntryBase(obj); pendingRaw=null; return res;
 };
 (async()=>{ for(let i=0;i<24 && !sampleFn;i++) await new Promise(r=>setTimeout(r,500)); syncRefine(); })();
+
+/* ===================== 영농 결산 (월간·연간) ===================== */
+let sumMode = "month";
+function sumPeriod(){
+  const y=jYm.slice(0,4);
+  if(sumMode==="year") return { key:y, from:`${y}-01-01`, to:`${y}-12-31`, label:`${y}년`, nextLabel:"내년 초 준비 사항" };
+  const [yy,mm]=jYm.split("-").map(Number);
+  const nm = mm===12 ? 1 : mm+1;
+  return { key:jYm, from:`${jYm}-01`, to:`${jYm}-${pad(new Date(yy,mm,0).getDate())}`, label:`${yy}년 ${mm}월`, nextLabel:`${nm}월 준비 사항`, nextYm:jYmAdd(jYm,1) };
+}
+function sumScopeKey(scope){ return scope==="all" || farms.length<2 ? "all" : (farm?.id||"all"); }
+// 기간 통계: 화면 결산, AI 요청, PDF가 함께 씀
+function periodStats(from,to,scopeAll){
+  const inScope = x => scopeAll || farms.length<2 || inFarm(x);
+  const logs = entries.filter(e=>inScope(e) && e.date>=from && e.date<=to).sort((a,b)=>a.date.localeCompare(b.date));
+  const works={}; logs.forEach(e=>(e.works||[]).forEach(w=>works[w]=(works[w]||0)+1));
+  const harvest={}; logs.forEach(e=>{ const kg=Number(e.harvestKg)||0; if(!kg) return; const k=(e.crops||[]).length===1 ? e.crops[0] : (e.crops||[]).length ? e.crops.join("·") : "작물 미지정"; harvest[k]=(harvest[k]||0)+kg; });
+  const mats={}; logs.forEach(e=>{ const isP=(e.works||[]).includes("방제"); if(!(e.material||e.mattype||isP)) return; const k=e.mattype||(isP?"작물보호제(농약)":"구분 없음"); (mats[k]=mats[k]||[]).push([e.pname,e.material].filter(Boolean).join(" ")||"이름 미기재"); });
+  const pl = plots.filter(p=>inScope(p) && p.planted<=to && (p.status!=="done" || (p.ended||"")>=from));
+  const miss=[], next=[];
+  pl.forEach(p=>{ const lg=plotLogs(p); planEvents(p).forEach(ev=>{
+    if(ev.date>=from && ev.date<=to && ev.date<=TODAY && evState(ev,p,lg)==="miss") miss.push({crop:p.crop,t:ev.t,date:ev.date,farm:farmOf(p)});
+  }); });
+  return { from,to, logs, days:new Set(logs.map(e=>e.date)).size, works, harvest, mats, miss, plots:pl,
+    kg: Object.values(harvest).reduce((a,b)=>a+b,0) };
+}
+function nextPlan(per,scopeAll){
+  const inScope = x => scopeAll || farms.length<2 || inFarm(x);
+  const out=[]; let from,to,gen=[];
+  if(sumMode==="year"){ const ny=Number(per.key)+1; from=`${ny}-01-01`; to=`${ny}-02-28`; gen=[...MONTH_TASKS[1].slice(0,2),...MONTH_TASKS[2].slice(0,2)]; }
+  else { from=`${per.nextYm}-01`; const [y,m]=per.nextYm.split("-").map(Number); to=`${per.nextYm}-${pad(new Date(y,m,0).getDate())}`; gen=MONTH_TASKS[m].slice(0,3); }
+  plots.filter(p=>p.status!=="done" && inScope(p)).forEach(p=>{ const lg=plotLogs(p); planEvents(p).forEach(ev=>{ if(ev.date>=from && ev.date<=to && evState(ev,p,lg)!=="done") out.push({crop:p.crop,t:ev.t,date:ev.date}); }); });
+  out.sort((a,b)=>a.date.localeCompare(b.date));
+  return { items:out, general:gen };
+}
+function barRows(obj,cls,unit){
+  const ent=Object.entries(obj).sort((a,b)=>b[1]-a[1]);
+  if(!ent.length) return el("div",{class:"hint",text:"기록 없음"});
+  const max=Math.max(...ent.map(x=>x[1]));
+  return el("div",{style:"display:flex;flex-direction:column;gap:5px"}, ent.slice(0,8).map(([k,v])=>el("div",{class:"barrow"}, el("span",{text:k}), el("span",{class:"bt"+(cls?" "+cls:"")}, el("i",{style:`width:${Math.max(6,v/max*100).toFixed(0)}%`})), el("em",{text: unit==="kg" ? `${(Math.round(v*10)/10)}kg` : `${v}회`}))));
+}
+function renderSummary(){
+  if(!$("#sumCard")) return;
+  const m=$("#sumMode"); m.innerHTML="";
+  [["month","월간"],["year","연간"]].forEach(([k,l])=>m.append(el("button",{class:"chip",type:"button","aria-pressed":String(sumMode===k),text:l,onclick:()=>{sumMode=k;renderSummary();}})));
+  const per=sumPeriod(); const scopeAll = journalScope==="all";
+  const st=periodStats(per.from,per.to,scopeAll);
+  $("#sumTitle").textContent=`${per.label} 결산`;
+  $("#sumScopeNote").textContent = farms.length>1 ? `${scopeAll?"전체 농장":(farm?.name||"지금 농장")} 기준 · 위 달력에서 달을 바꾸면 결산도 바뀝니다` : "위 달력에서 달을 바꾸면 결산도 바뀝니다";
+  const big=$("#sumBig"); big.innerHTML="";
+  [[`${st.days}일`,"작업한 날"],[`${st.logs.length}건`,"영농일지"],[`${Math.round(st.kg*10)/10}kg`,"수확량"],[`${st.miss.length}건`,"놓친 작업"]].forEach(([v,l])=>big.append(el("div",{}, el("b",{text:v}), el("span",{text:l}))));
+  $("#sumWorks").replaceChildren(barRows(st.works,"", "회"));
+  $("#sumHarvest").replaceChildren(barRows(st.harvest,"h","kg"));
+  const mk=Object.entries(st.mats);
+  $("#sumMats").replaceChildren(mk.length ? el("ul",{class:"slist"}, mk.map(([k,arr])=>el("li",{text:`${k} ${arr.length}회 · ${[...new Set(arr)].slice(0,4).join(", ")}`}))) : el("div",{class:"hint",text:"기록된 자재 사용이 없습니다"}));
+  $("#sumMiss").replaceChildren(st.miss.length ? el("ul",{class:"slist"}, st.miss.slice(0,10).map(x=>el("li",{text:`${x.date.slice(5).replace("-","/")} ${x.crop} · ${x.t}${farms.length>1&&scopeAll?` (${farmName(x.farm)})`:""}`}))) : el("div",{class:"hint",text: st.plots.length ? "놓친 작업이 없습니다. 잘하셨습니다." : "재배 현황에 등록한 작물이 있으면 놓친 작업을 확인해 드립니다."}));
+  const nx=nextPlan(per,scopeAll);
+  $("#sumNextH").textContent=per.nextLabel;
+  $("#sumNext").replaceChildren(el("ul",{class:"slist"}, nx.items.slice(0,8).map(x=>el("li",{text:`${x.date.slice(5).replace("-","/")} ${x.crop} · ${x.t}`})), nx.general.map(t=>el("li",{style:"color:var(--muted)",text:`일반: ${t}`}))));
+  // 저장된 AI 결산
+  const saved = summaries.find(x=>x.id===`sum_${sumScopeKey(journalScope)}_${per.key}`);
+  const box=$("#sumAi"); box.innerHTML="";
+  if(saved && saved.ai){ box.hidden=false; box.append(...aiSummaryNodes(saved)); $("#sumMake").textContent="AI로 다시 정리"; }
+  else { box.hidden=true; $("#sumMake").textContent="AI로 결산 정리"; }
+  $("#sumMake").hidden = !sampleFn;
+  $("#sumMake").disabled = !st.logs.length;
+  if(!st.logs.length) $("#sumStatus").textContent = "이 기간에 일지가 없어 결산할 내용이 없습니다.";
+  else if(!sampleFn) $("#sumStatus").textContent = "이 화면에서는 AI 정리를 쓸 수 없습니다. 위 통계는 그대로 확인하실 수 있습니다.";
+  else if(!sumBusy) $("#sumStatus").textContent = "";
+}
+function aiSummaryNodes(sv){
+  const a=sv.ai||{}; const n=[];
+  n.push(el("div",{class:"k",text:`AI 결산 · ${fmtTime(sv.createdAt)} 정리`}));
+  if(a.overview) n.push(el("div",{class:"ov",text:a.overview}));
+  const sec=(t,arr)=>{ if(Array.isArray(arr)&&arr.length){ n.push(el("div",{class:"k",text:t})); n.push(el("ul",{class:"slist"}, arr.map(x=>el("li",{text:String(x)})))); } };
+  sec("잘한 점",a.good); sec("아쉬운 점",a.improve); sec("다음 준비 사항",a.next);
+  if(a.eco) { n.push(el("div",{class:"k",text:"안전·인증 점검"})); n.push(el("div",{text:a.eco})); }
+  return n;
+}
+let sumBusy=false;
+$("#sumMake").addEventListener("click", async ()=>{
+  if(!sampleFn || sumBusy) return;
+  const per=sumPeriod(); const scopeAll=journalScope==="all";
+  const st=periodStats(per.from,per.to,scopeAll); const nx=nextPlan(per,scopeAll);
+  if(!st.logs.length) return;
+  sumBusy=true; const btn=$("#sumMake"); btn.disabled=true;
+  $("#sumStatus").textContent="AI가 결산을 정리하는 중입니다 (10~30초)…";
+  const data={
+    기간: per.label, 농장: scopeAll||farms.length<2 ? sortedFarms().map(f=>`${f.name}(${f.method||"방식 미입력"})`) : [`${farm?.name}(${farm?.method||"방식 미입력"})`],
+    작업한날: st.days, 일지수: st.logs.length, 작업횟수: st.works, 작물별수확kg: st.harvest, 투입자재: st.mats,
+    놓친작업: st.miss.map(x=>`${x.date} ${x.crop} ${x.t}`), 다음예정작업: nx.items.map(x=>`${x.date} ${x.crop} ${x.t}`), 일반밭일: nx.general,
+    재배중작물: st.plots.map(p=>`${p.crop}(${p.planted} 심음)`),
+    일지: st.logs.slice(-60).map(e=>`${e.date} [${(e.works||[]).join(",")}] [${(e.crops||[]).join(",")}] ${(e.text||"").slice(0,160)}${e.harvestKg?` 수확${e.harvestKg}kg`:""}${(e.works||[]).includes("방제")?` 농약:${e.pname||"미기재"} PHI${e.phi??"?"}일 등록확인:${e.registered?"예":"미확인"}`:""}`)
+  };
+  const prompt=`당신은 초보 농부의 영농일지를 정리해 주는 농업 멘토입니다. 아래 ${sumMode==="year"?"연간":"월간"} 영농 기록 자료만 근거로 결산을 쓰세요.
+규칙:
+1. 자료에 없는 숫자나 사실을 만들지 마세요. 숫자는 자료의 값을 그대로 쓰세요.
+2. 농약 제품명이나 성분을 새로 추천하지 마세요.
+3. 친환경 방식 농장에 농약·화학비료 기록이 있거나, 등록약제 확인이 '미확인'인 기록이 있으면 eco에 짚어 주세요. 해당 없으면 빈 문자열.
+4. 존댓말, 짧고 쉬운 문장. 각 목록은 2~4개.
+아래 JSON 하나만 출력하세요. 설명이나 코드블록 표시는 쓰지 마세요.
+{"overview":"이 기간 농사 총평 2~3문장","good":["잘한 점"],"improve":["아쉬운 점·놓친 작업에 대한 조언"],"next":["${per.nextLabel}: 날짜나 시기를 넣은 구체적 할 일"],"eco":"PLS·친환경 인증 관점 점검 한 줄"}
+자료: ${JSON.stringify(data)}`;
+  try{
+    const r=await sampleFn.json(prompt,{modelTier:"default"});
+    const clean=a=>(Array.isArray(a)?a:[]).map(x=>String(x).trim()).filter(Boolean).slice(0,5).map(x=>x.slice(0,200));
+    const ai={ overview:String(r?.overview||"").slice(0,600), good:clean(r?.good), improve:clean(r?.improve), next:clean(r?.next), eco:String(r?.eco||"").slice(0,300) };
+    if(!ai.overview && !ai.next.length) throw {code:"empty"};
+    const sm={ id:`sum_${sumScopeKey(journalScope)}_${per.key}`, kind:"summary", period:per.key, mode:sumMode, scope:sumScopeKey(journalScope),
+      from:per.from, to:per.to, stats:{days:st.days, logs:st.logs.length, kg:Math.round(st.kg*10)/10, works:st.works, harvest:st.harvest, miss:st.miss.length}, ai, createdAt:Date.now() };
+    await saveSummary(sm);
+    if(!summaries.some(x=>x.id===sm.id)) summaries.push(sm); else summaries=summaries.map(x=>x.id===sm.id?sm:x);
+    $("#sumStatus").textContent="결산을 저장했습니다. 같은 기간 PDF에도 함께 들어갑니다.";
+  }catch(e){
+    const c=e&&e.code;
+    $("#sumStatus").textContent = c==="not_granted" ? "AI 사용이 허용되지 않았습니다." : c==="rate_limited" ? "요청이 많습니다. 잠시 후 다시 눌러 주세요." : "AI 결산을 만들지 못했습니다. 신호를 확인하고 다시 눌러 주세요.";
+  }finally{ sumBusy=false; btn.disabled=false; renderSummary(); }
+});
+(async()=>{ for(let i=0;i<24 && !sampleFn;i++) await new Promise(r=>setTimeout(r,500)); renderSummary(); })();
 
 /* ===================== 홈 요약 ===================== */
 function renderHero(){
